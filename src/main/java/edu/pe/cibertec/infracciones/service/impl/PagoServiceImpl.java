@@ -9,6 +9,7 @@ import edu.pe.cibertec.infracciones.model.Pago;
 import edu.pe.cibertec.infracciones.repository.MultaRepository;
 import edu.pe.cibertec.infracciones.repository.PagoRepository;
 import edu.pe.cibertec.infracciones.service.IPagoService;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import java.time.LocalDate;
@@ -23,35 +24,48 @@ public class PagoServiceImpl implements IPagoService {
     private final MultaRepository multaRepository;
 
     @Override
+    @Transactional
     public PagoResponseDTO procesarPago(Long multaId) {
+
         Multa multa = multaRepository.findById(multaId)
                 .orElseThrow(() -> new MultaNotFoundException(multaId));
 
-        if (multa.getEstado() == EstadoMulta.PAGADA)
+
+        if (multa.getEstado() == EstadoMulta.PAGADA) {
             throw new PagoYaRealizadoException(multaId);
+        }
+
 
         LocalDate hoy = LocalDate.now();
-        long diasDesdeEmision = ChronoUnit.DAYS.between(multa.getFechaEmision(), hoy);
 
-        double monto = multa.getMonto();
-        double descuento = diasDesdeEmision <= 5 ? monto * 0.20 : 0.0;
-        double recargo = hoy.isAfter(multa.getFechaVencimiento()) ? monto * 0.15 : 0.0;
-        double montoPagado = monto - descuento + recargo;
+
+        double montoBase = multa.getMonto();
+
+
+        long diasDesdeEmision = ChronoUnit.DAYS.between(multa.getFechaEmision(), hoy);
+        double descuento = (diasDesdeEmision <= 5) ? montoBase * 0.20 : 0.0;
+
+
+        double recargo = (hoy.isAfter(multa.getFechaVencimiento())) ? montoBase * 0.15 : 0.0;
+
+        double montoFinal = montoBase - descuento + recargo;
+
 
         Pago pago = new Pago();
-        pago.setMontoPagado(montoPagado);
+        pago.setMontoPagado(montoFinal);
         pago.setFechaPago(hoy);
         pago.setDescuentoAplicado(descuento);
         pago.setRecargo(recargo);
         pago.setMulta(multa);
-        pagoRepository.save(pago);
+
+
+        Pago pagoGuardado = pagoRepository.save(pago);
 
         multa.setEstado(EstadoMulta.PAGADA);
         multaRepository.save(multa);
 
-        return mapToResponse(pago);
+        return mapToResponse(pagoGuardado);
     }
-
     @Override
     public List<PagoResponseDTO> obtenerPagosPorInfractor(Long infractorId) {
         return pagoRepository.findByMulta_Infractor_Id(infractorId)

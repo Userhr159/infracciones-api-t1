@@ -8,6 +8,8 @@ import edu.pe.cibertec.infracciones.repository.*;
 import edu.pe.cibertec.infracciones.service.IMultaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -95,6 +97,20 @@ public class MultaServiceImpl implements IMultaService {
                 .toList();
     }
 
+    @Override
+    @Transactional
+    public void actualizarEstados() {
+        LocalDate hoy = LocalDate.now();
+
+        List<Multa> multasVencidas = multaRepository
+                .findByEstadoAndFechaVencimientoBefore(EstadoMulta.PENDIENTE, hoy);
+
+        for (Multa multa : multasVencidas) {
+            multa.setEstado(EstadoMulta.VENCIDA);
+            multaRepository.save(multa);
+        }
+    }
+
     private MultaResponseDTO mapToResponse(Multa multa) {
         MultaResponseDTO dto = new MultaResponseDTO();
         dto.setId(multa.getId());
@@ -110,4 +126,5 @@ public class MultaServiceImpl implements IMultaService {
                 .toList());
         return dto;
     }
+
 }
